@@ -5,7 +5,11 @@
 //! - [`openai::OpenAiCompatProvider`]: OpenAI-compatible chat completions
 //!   (OpenAI, Ollama, vLLM, ... via `base_url`).
 
+pub mod anthropic;
+pub mod http;
 pub mod mock;
+pub mod openai;
+pub mod sse;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,9 +38,67 @@ pub fn build_provider(pc: &ProviderConfig) -> Result<Arc<dyn Provider>, BuildErr
                 &pc.name, delay,
             )))
         }
-        ProviderKind::Anthropic | ProviderKind::OpenaiCompatible => Err(BuildError::Invalid {
-            provider: pc.name.clone(),
-            message: "adapter not available in this build".into(),
-        }),
+        ProviderKind::Anthropic => {
+            let env = pc
+                .api_key_env
+                .clone()
+                .unwrap_or_else(|| "ANTHROPIC_API_KEY".to_string());
+            let key = read_key(&env);
+            let p = anthropic::AnthropicProvider::new(
+                &pc.name,
+                pc.base_url.clone(),
+                key,
+                env,
+                pc.models.clone(),
+                pc.default_max_tokens,
+            )
+            .map_err(|e| invalid(pc, e))?;
+            Ok(Arc::new(p))
+        }
+        ProviderKind::OpenaiCompatible => {
+            let (key, missing) = match &pc.api_key_env {
+                Some(env) => match read_key(env) {
+                    Some(k) => (Some(k), None),
+                    None => (None, Some(env.clone())),
+                },
+                None => (None, None),
+            };
+            if let Some(f) = &pc.max_tokens_field
+                && f != "max_tokens"
+                && f != "max_completion_tokens"
+            {
+                return Err(BuildError::Invalid {
+                    provider: pc.name.clone(),
+                    message: format!(
+                        "max_tokens_field must be max_tokens or max_completion_tokens, got {f:?}"
+                    ),
+                });
+            }
+            let p = openai::OpenAiCompatProvider::new(
+                &pc.name,
+                pc.base_url.clone(),
+                key,
+                missing,
+                pc.models.clone(),
+                pc.max_tokens_field.clone(),
+            )
+            .map_err(|e| invalid(pc, e))?;
+            Ok(Arc::new(p))
+        }
+    }
+}
+
+/// Read a non-empty secret from the environment.
+fn read_key(env: &str) -> Option<nexus_core::redact::Secret> {
+    std::env::var(env)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| nexus_core::redact::Secret::new(v.trim()))
+}
+
+fn invalid(pc: &ProviderConfig, e: reqwest::Error) -> BuildError {
+    BuildError::Invalid {
+        provider: pc.name.clone(),
+        message: format!("cannot build HTTP client: {e}"),
     }
 }
