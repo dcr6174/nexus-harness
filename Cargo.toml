@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/providers", "crates/gateway", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+repository = "https://github.com/dcr6174/nexus-harness"
+authors = ["Chandrashekhar Reddy"]
+
+[workspace.dependencies]
+nexus-core = { path = "crates/core" }
+nexus-providers = { path = "crates/providers" }
+nexus-gateway = { path = "crates/gateway" }
+
+anyhow = "1"
+async-stream = "0.3"
+async-trait = "0.1"
+axum = "0.8"
+bytes = "1"
+clap = { version = "4", features = ["derive", "env"] }
+fastrand = "2"
+futures = "0.3"
+reqwest = { version = "0.13", features = ["json", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+subtle = "2"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "sync", "signal"] }
+tokio-stream = "0.1"
+tokio-util = "0.7"
+toml = "1"
+tower = "0.5"
+tower-http = { version = "0.7", features = ["limit", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

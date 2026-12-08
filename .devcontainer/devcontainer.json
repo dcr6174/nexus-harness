@@ -1,0 +1,11 @@
+{
+  "name": "nexus-harness",
+  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "postCreateCommand": "rustup show && cargo build --workspace",
+  "forwardPorts": [8080],
+  "customizations": {
+    "vscode": {
+      "extensions": ["rust-lang.rust-analyzer", "tamasfe.even-better-toml"]
+    }
+  }
+}

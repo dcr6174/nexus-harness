@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+*.pdb
+.env
+.env.*
+!.env.example
+nexus.toml
+!nexus.example.toml
+.DS_Store
+.idea/
+.vscode/
+*.sqlite
+*.db
