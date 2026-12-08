@@ -232,6 +232,7 @@ async fn error_mapping() {
     assert_eq!(st, 429);
     assert_eq!(headers["retry-after"], "1");
     assert_eq!(v["error"]["retry_after_ms"], 1000);
+    assert_eq!(v["error"]["message"], "rate limited: mock rate limit");
 
     let mut hang = chat("mock-hang", "x y", false);
     hang["nexus_deadline_ms"] = json!(100);

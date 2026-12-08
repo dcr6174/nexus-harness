@@ -1,0 +1,10 @@
+target
+.git
+.github
+.devcontainer
+docs
+*.md
+!README.md
+nexus.toml
+.env
+.env.*

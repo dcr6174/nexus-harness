@@ -193,6 +193,17 @@ pub enum FinishReason {
 }
 
 impl FinishReason {
+    /// The normalized name (`stop`, `length`, ...), as serialized.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            FinishReason::Stop => "stop",
+            FinishReason::Length => "length",
+            FinishReason::ToolCalls => "tool_calls",
+            FinishReason::ContentFilter => "content_filter",
+            FinishReason::Other => "other",
+        }
+    }
+
     /// OpenAI-style string for the compatibility layer.
     pub fn as_openai(&self) -> &'static str {
         match self {

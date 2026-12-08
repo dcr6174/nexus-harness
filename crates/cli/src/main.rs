@@ -1,5 +1,6 @@
 //! `nexus`: command-line interface for the NEXUS harness.
 
+mod bench;
 mod remote;
 
 use std::io::Write;
@@ -9,8 +10,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use futures::StreamExt;
+use nexus_core::Kernel;
 use nexus_core::types::{Budget, Event, Message, Request, Role, SCHEMA_VERSION};
-use nexus_core::{Kernel, NexusError};
 use nexus_gateway::{AppState, auth, bind, init_tracing, load_config, serve, shutdown_signal};
 use tokio_util::sync::CancellationToken;
 
@@ -44,6 +45,8 @@ enum Command {
         #[arg(long, default_value = "http://127.0.0.1:8080")]
         url: String,
     },
+    /// Measure gateway overhead against the mock provider.
+    Bench(bench::BenchArgs),
 }
 
 #[derive(Args, Clone)]
@@ -117,6 +120,7 @@ async fn run(cli: Cli) -> Result<()> {
             }
         },
         Command::Health { url } => remote::health(&url).await,
+        Command::Bench(args) => bench::run(args).await,
     }
 }
 
@@ -205,7 +209,8 @@ async fn chat(config: Option<PathBuf>, args: ChatArgs) -> Result<()> {
                     .unwrap_or_default();
                 let cost = cost.map(|c| format!(" cost=${c:.6}")).unwrap_or_default();
                 eprintln!(
-                    "[provider={provider} finish={finish_reason:?} attempts={attempts} input_tokens={i} output_tokens={o}{cost}]"
+                    "[provider={provider} finish={} attempts={attempts} input_tokens={i} output_tokens={o}{cost}]",
+                    finish_reason.as_str()
                 );
                 return Ok(());
             }
@@ -215,7 +220,7 @@ async fn chat(config: Option<PathBuf>, args: ChatArgs) -> Result<()> {
                 }
                 bail!(
                     "{} (kind={}, attempts={attempts})",
-                    NexusError::from_info(&error),
+                    error.message,
                     error.kind.as_str()
                 );
             }

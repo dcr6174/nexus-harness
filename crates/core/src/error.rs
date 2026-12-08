@@ -112,27 +112,49 @@ impl NexusError {
         }
     }
 
-    /// Rebuild an error from its serialized form (lossy for provider details).
+    /// Rebuild an error from its serialized form. Lossless for the kind,
+    /// message text, HTTP status and retry-after; provider transience is not
+    /// serialized and comes back as `false`. `from_info(&e.to_info())`
+    /// displays exactly like `e`.
     pub fn from_info(info: &ErrorInfo) -> Self {
-        let message = info.message.clone();
+        let full = info.message.as_str();
+        let strip = |prefix: &str| full.strip_prefix(prefix).unwrap_or(full).to_string();
         match info.kind {
             ErrorKind::Timeout => NexusError::Timeout,
-            ErrorKind::Quota => NexusError::Quota(message),
+            ErrorKind::Quota => NexusError::Quota(strip("quota exhausted: ")),
             ErrorKind::RateLimited => NexusError::RateLimited {
-                message,
+                message: strip("rate limited: "),
                 retry_after: info.retry_after_ms.map(Duration::from_millis),
             },
-            ErrorKind::Provider => NexusError::Provider {
-                status: None,
-                message,
-                transient: false,
-            },
-            ErrorKind::InvalidRequest => NexusError::InvalidRequest(message),
-            ErrorKind::ModelNotFound => NexusError::ModelNotFound(message),
-            ErrorKind::BudgetExceeded => NexusError::BudgetExceeded {
-                estimated_usd: 0.0,
-                limit_usd: 0.0,
-            },
+            ErrorKind::Provider => {
+                let rest = full.strip_prefix("provider error").unwrap_or(full);
+                let (status, message) = match rest.strip_prefix(" (HTTP ") {
+                    Some(r) => match r.split_once("): ") {
+                        Some((code, msg)) => (code.parse().ok(), msg.to_string()),
+                        None => (None, full.to_string()),
+                    },
+                    None => (None, rest.strip_prefix(": ").unwrap_or(full).to_string()),
+                };
+                NexusError::Provider {
+                    status,
+                    message,
+                    transient: false,
+                }
+            }
+            ErrorKind::InvalidRequest => NexusError::InvalidRequest(strip("invalid request: ")),
+            ErrorKind::ModelNotFound => NexusError::ModelNotFound(strip("model not found: ")),
+            ErrorKind::BudgetExceeded => {
+                // "estimated cost $X exceeds budget $Y"
+                let nums: Vec<f64> = full
+                    .split('$')
+                    .skip(1)
+                    .filter_map(|p| p.split_whitespace().next()?.parse().ok())
+                    .collect();
+                NexusError::BudgetExceeded {
+                    estimated_usd: nums.first().copied().unwrap_or(0.0),
+                    limit_usd: nums.get(1).copied().unwrap_or(0.0),
+                }
+            }
             ErrorKind::Cancelled => NexusError::Cancelled,
         }
     }
@@ -186,6 +208,40 @@ mod tests {
             NexusError::from_info(&info).retry_after(),
             Some(Duration::from_millis(1500))
         );
+    }
+
+    #[test]
+    fn info_roundtrip_preserves_display() {
+        let errors = [
+            NexusError::Timeout,
+            NexusError::Quota("no credit".into()),
+            NexusError::RateLimited {
+                message: "slow".into(),
+                retry_after: Some(Duration::from_secs(1)),
+            },
+            NexusError::Provider {
+                status: Some(502),
+                message: "bad: gateway".into(),
+                transient: true,
+            },
+            NexusError::Provider {
+                status: None,
+                message: "reset".into(),
+                transient: true,
+            },
+            NexusError::InvalidRequest("bad field".into()),
+            NexusError::ModelNotFound("x".into()),
+            NexusError::BudgetExceeded {
+                estimated_usd: 0.5,
+                limit_usd: 0.25,
+            },
+            NexusError::Cancelled,
+        ];
+        for e in errors {
+            let back = NexusError::from_info(&e.to_info());
+            assert_eq!(back.to_string(), e.to_string());
+            assert_eq!(back.kind(), e.kind());
+        }
     }
 
     #[test]

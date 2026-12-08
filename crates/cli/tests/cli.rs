@@ -30,7 +30,7 @@ fn chat_in_process_streams_mock_answer() {
     assert_eq!(stdout(&out), "You said: hello world\n");
     let err = stderr(&out);
     assert!(
-        err.contains("provider=mock") && err.contains("finish=Stop"),
+        err.contains("provider=mock") && err.contains("finish=stop"),
         "{err}"
     );
     assert!(err.contains("output_tokens=4"), "{err}");
