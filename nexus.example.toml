@@ -1,0 +1,72 @@
+# NEXUS example configuration. Copy to `nexus.toml` and edit.
+# API keys are NEVER stored here: each provider names an environment variable.
+
+[server]
+bind = "127.0.0.1:8080"
+max_body_bytes = 1048576     # 1 MiB request body limit
+max_messages = 256
+max_input_chars = 400000
+
+[kernel]
+channel_capacity = 64        # bounded per-run event channel (backpressure)
+default_deadline_ms = 120000 # applied when a request has no deadline
+max_deadline_ms = 600000
+default_max_output_tokens = 1024
+
+[kernel.retry]
+max_attempts = 3             # total attempts, including the first
+base_delay_ms = 200
+max_delay_ms = 5000
+
+# Deterministic mock provider: no network, no key. Built-in models:
+# mock, mock-slow, mock-fail-start, mock-fail-mid, mock-hang, mock-rate-limited
+[[providers]]
+name = "mock"
+kind = "mock"
+chunk_delay_ms = 0
+
+# Anthropic Messages API. Key read from ANTHROPIC_API_KEY.
+[[providers]]
+name = "anthropic"
+kind = "anthropic"
+api_key_env = "ANTHROPIC_API_KEY"
+models = ["claude-sonnet-5-5"]   # placeholder model id; use one your account can access
+default_max_tokens = 1024
+
+# Any OpenAI-compatible chat-completions server (OpenAI, Ollama, vLLM, ...).
+# base_url must include the version prefix, e.g. http://localhost:11434/v1 for Ollama.
+[[providers]]
+name = "openai"
+kind = "openai_compatible"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"    # optional; omit for local servers without auth
+models = ["gpt-example"]          # placeholder model id
+max_tokens_field = "max_tokens"   # or "max_completion_tokens"
+
+# Aliases: client-facing name -> "provider/model".
+[routes]
+default = "mock/mock"
+smart = "anthropic/claude-sonnet-5-5"
+
+# Prefix rules, evaluated in order, for models not listed above.
+[[rules]]
+prefix = "claude-"
+provider = "anthropic"
+
+[[rules]]
+prefix = "gpt-"
+provider = "openai"
+
+# Price table, USD per million tokens, keyed by "provider/model".
+# PLACEHOLDER VALUES FOR ILLUSTRATION ONLY - verify current provider pricing.
+[prices."mock/mock"]
+input_per_million = 0.0
+output_per_million = 0.0
+
+[prices."anthropic/claude-sonnet-5-5"]
+input_per_million = 3.0      # placeholder
+output_per_million = 15.0    # placeholder
+
+[prices."openai/gpt-example"]
+input_per_million = 1.0      # placeholder
+output_per_million = 4.0     # placeholder
