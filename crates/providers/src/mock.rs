@@ -11,7 +11,7 @@
 //! | `mock-slow` | like `mock` with 100 ms between chunks |
 //! | `mock-fail-start` | non-transient provider error before any output |
 //! | `mock-fail-mid` | two chunks, then a transient error (never retried: output already sent) |
-//! | `mock-flaky` | odd-numbered attempts fail with a transient 503, even ones succeed |
+//! | `mock-flaky` | alternate calls fail with a transient 503 (first call fails), so a retry succeeds |
 //! | `mock-hang` | one chunk, then stalls forever (exercises deadlines) |
 //! | `mock-rate-limited` | always HTTP-429-style error with `retry_after` = 1 s |
 
@@ -48,7 +48,8 @@ pub enum MockFailure {
     Hang { after_chunks: usize },
     /// Fail before output with a rate-limit error.
     RateLimited { retry_after_ms: u64 },
-    /// Odd-numbered attempts fail with a transient error.
+    /// Alternate calls to flaky scenarios fail with a transient error,
+    /// starting with the first.
     Flaky,
 }
 
@@ -87,6 +88,7 @@ pub struct MockProvider {
     name: String,
     scenarios: BTreeMap<String, MockScenario>,
     attempts: AtomicU64,
+    flaky_calls: AtomicU64,
     active: Arc<AtomicUsize>,
 }
 
@@ -134,6 +136,7 @@ impl MockProvider {
             name: name.into(),
             scenarios,
             attempts: AtomicU64::new(0),
+            flaky_calls: AtomicU64::new(0),
             active: Arc::new(AtomicUsize::new(0)),
         }
     }
@@ -222,7 +225,7 @@ impl Provider for MockProvider {
     }
 
     async fn stream(&self, request: Request) -> Result<EventStream, NexusError> {
-        let attempt = self.attempts.fetch_add(1, Ordering::SeqCst) + 1;
+        self.attempts.fetch_add(1, Ordering::SeqCst);
         let scenario = self
             .scenarios
             .get(&request.model)
@@ -236,7 +239,14 @@ impl Provider for MockProvider {
                     retry_after: Some(Duration::from_millis(retry_after_ms)),
                 });
             }
-            Some(MockFailure::Flaky) if attempt % 2 == 1 => return Err(mock_error(true)),
+            Some(MockFailure::Flaky)
+                if self
+                    .flaky_calls
+                    .fetch_add(1, Ordering::SeqCst)
+                    .is_multiple_of(2) =>
+            {
+                return Err(mock_error(true));
+            }
             _ => {}
         }
 
